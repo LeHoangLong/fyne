@@ -94,7 +94,6 @@ public class GoNativeActivity extends NativeActivity {
     private Dialog cameraDialog;
     private CameraController cameraController;
     private ImageView cameraThumbnail;
-    private String lastPhotoUri;
 
     private final CameraController.Callback cameraCallback = new CameraController.Callback() {
         @Override
@@ -103,14 +102,13 @@ public class GoNativeActivity extends NativeActivity {
                 @Override
                 public void run() {
                     if (uri != null && !uri.isEmpty()) {
-                        lastPhotoUri = uri;
                         if (cameraThumbnail != null) {
                             Log.i("Fyne", "showing captured photo thumbnail: " + uri);
                             cameraThumbnail.setImageURI(Uri.parse(uri));
                         }
                     }
-                    // empty uri to signal camera off
-                    cameraReturned("");
+                    // empty uri to signal failure or camera off
+                    cameraReturned(uri != null ? uri : "");
                 }
             });
         }
@@ -412,7 +410,6 @@ public class GoNativeActivity extends NativeActivity {
             cameraDialog = null;
         }
         cameraThumbnail = null;
-        lastPhotoUri = null;
         cameraView = null;
     }
 
@@ -477,10 +474,11 @@ public class GoNativeActivity extends NativeActivity {
             close.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    Log.i("Fyne", "done clicked, lastPhotoUri=" + lastPhotoUri);
-                    String result = lastPhotoUri != null ? lastPhotoUri : "";
+                    Log.i("Fyne", "done clicked");
+                    // photos were already delivered per capture through onPhoto;
+                    // empty uri here only signals the camera session is closing.
                     doCloseCamera();
-                    cameraReturned(result);
+                    cameraReturned("");
                 }
             });
             FrameLayout.LayoutParams closeParams = new FrameLayout.LayoutParams(
