@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/internal/async"
 	"fyne.io/fyne/v2/internal/app"
 	"fyne.io/fyne/v2/internal/cache"
 	"fyne.io/fyne/v2/internal/driver/common"
@@ -26,7 +27,7 @@ type drawData struct {
 }
 
 // channel for queuing functions on the main thread
-var funcQueue = make(chan funcData)
+var funcQueue = async.NewUnboundedFuncChan()
 var drawFuncQueue = make(chan drawData)
 var running atomic.Bool
 var initOnce = &sync.Once{}
@@ -55,11 +56,14 @@ func runOnMainWithWait(f func(), wait bool) {
 		done := common.DonePool.Get().(chan struct{})
 		defer common.DonePool.Put(done)
 
-		funcQueue <- funcData{f: f, done: done}
+		funcQueue.In() <- func() {
+			f()
+			done <- struct{}{}
+		}
 
 		<-done
 	} else {
-		funcQueue <- funcData{f: f}
+		funcQueue.In() <- f
 	}
 }
 
@@ -138,11 +142,8 @@ func (d *gLDriver) runGL() {
 				l.QueueEvent(f)
 			}
 			return
-		case f := <-funcQueue:
-			f.f()
-			if f.done != nil {
-				f.done <- struct{}{}
-			}
+		case f := <-funcQueue.Out():
+			f()
 		case <-eventTick.C:
 			d.pollEvents()
 			windowsToRemove := 0
