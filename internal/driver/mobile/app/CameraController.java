@@ -70,6 +70,8 @@ public class CameraController {
         void onPhoto(String uri);
 
         void onScan(String payload);
+
+        void onScanUnavailable();
     }
 
     /** Analysis frames are decoded at most this often. */
@@ -396,6 +398,7 @@ public class CameraController {
                 } else {
                     Log.e("Fyne", "no suitable YUV analysis size; live QR scanning disabled");
                     scanEnabled = false;
+                    callback.onScanUnavailable();
                 }
             }
 
@@ -469,6 +472,7 @@ public class CameraController {
                         // Some devices cannot combine preview + JPEG + YUV; retry without live scanning.
                         Log.i("Fyne", "retrying preview session without live QR scanner");
                         closeAnalysisReader();
+                        callback.onScanUnavailable();
                         createPreviewSession();
                     }
                 }

@@ -129,6 +129,19 @@ public class GoNativeActivity extends NativeActivity {
                 }
             });
         }
+
+        @Override
+        public void onScanUnavailable() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    cameraScanEnabled = false;
+                    if (cameraScanStatus != null) {
+                        cameraScanStatus.setText("Live QR scanning unavailable");
+                    }
+                }
+            });
+        }
     };
 
     private static final int CAMERA_PERMISSION_CODE = 1002;
