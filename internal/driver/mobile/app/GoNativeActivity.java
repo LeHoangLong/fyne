@@ -53,6 +53,8 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 public class GoNativeActivity extends NativeActivity {
     private static GoNativeActivity goNativeActivity;
@@ -69,6 +71,8 @@ public class GoNativeActivity extends NativeActivity {
     private native void filePickerReturned(String str);
 
     private native void cameraReturned(String str);
+
+    private native void cameraScanned(String str);
 
     private native void insetsChanged(int top, int bottom, int left, int right);
 
@@ -94,6 +98,9 @@ public class GoNativeActivity extends NativeActivity {
     private Dialog cameraDialog;
     private CameraController cameraController;
     private ImageView cameraThumbnail;
+    private boolean cameraScanEnabled;
+    private TextView cameraScanStatus;
+    private final Map<String, String> cameraScanPayloads = new LinkedHashMap<>();
 
     private final CameraController.Callback cameraCallback = new CameraController.Callback() {
         @Override
@@ -109,6 +116,16 @@ public class GoNativeActivity extends NativeActivity {
                     }
                     // empty uri to signal failure or camera off
                     cameraReturned(uri != null ? uri : "");
+                }
+            });
+        }
+
+        @Override
+        public void onScan(final String payload) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    handleCameraScanned(payload);
                 }
             });
         }
@@ -351,7 +368,12 @@ public class GoNativeActivity extends NativeActivity {
 
     static void openCamera() {
         Log.i("Fyne", "openCamera: JNI entry, goNativeActivity=" + goNativeActivity);
-        goNativeActivity.doOpenCamera();
+        goNativeActivity.doOpenCamera(false);
+    }
+
+    static void openCameraScanner() {
+        Log.i("Fyne", "openCameraScanner: JNI entry, goNativeActivity=" + goNativeActivity);
+        goNativeActivity.doOpenCamera(true);
     }
 
     static void closeCamera() {
@@ -362,17 +384,20 @@ public class GoNativeActivity extends NativeActivity {
         goNativeActivity.doTakePicture();
     }
 
-    void doOpenCamera() {
+    void doOpenCamera(boolean scanEnabled) {
         if (Looper.myLooper() != Looper.getMainLooper()) {
             Log.i("Fyne", "doOpenCamera: hopping to UI thread");
+            final boolean scan = scanEnabled;
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
-                    doOpenCamera();
+                    doOpenCamera(scan);
                 }
             });
             return;
         }
+        cameraScanEnabled = scanEnabled;
+        cameraScanPayloads.clear();
         boolean granted = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
         Log.i("Fyne", "doOpenCamera: SDK=" + Build.VERSION.SDK_INT + " permission granted=" + granted);
         try {
@@ -411,6 +436,9 @@ public class GoNativeActivity extends NativeActivity {
         }
         cameraThumbnail = null;
         cameraView = null;
+        cameraScanStatus = null;
+        cameraScanPayloads.clear();
+        cameraScanEnabled = false;
     }
 
     void doTakePicture() {
@@ -442,6 +470,25 @@ public class GoNativeActivity extends NativeActivity {
             cameraView = new TextureView(this);
             root.addView(cameraView, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+            if (cameraScanEnabled) {
+                cameraScanStatus = new TextView(this);
+                cameraScanStatus.setText("Scanning QR...");
+                cameraScanStatus.setTextColor(0xFFFFFFFF);
+                cameraScanStatus.setTextSize(16);
+                cameraScanStatus.setGravity(Gravity.CENTER);
+                cameraScanStatus.setPadding(dp(16), dp(10), dp(16), dp(10));
+                GradientDrawable statusBackground = new GradientDrawable();
+                statusBackground.setShape(GradientDrawable.RECTANGLE);
+                statusBackground.setCornerRadius(dp(12));
+                statusBackground.setColor(0xB0000000);
+                cameraScanStatus.setBackground(statusBackground);
+                FrameLayout.LayoutParams statusParams = new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                        Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+                statusParams.topMargin = dp(32);
+                root.addView(cameraScanStatus, statusParams);
+            }
 
             // Standard camera shutter: translucent ring with a solid white core.
             FrameLayout shutter = new FrameLayout(this);
@@ -503,9 +550,82 @@ public class GoNativeActivity extends NativeActivity {
             Log.i("Fyne", "startCameraSession: preview dialog shown");
         }
         if (cameraController == null) {
-            cameraController = new CameraController(this, cameraView, cameraCallback);
+            cameraController = new CameraController(this, cameraView, cameraCallback, cameraScanEnabled);
         }
         cameraController.open();
+    }
+
+    /**
+     * Records a payload decoded by the live scanner, updates the preview overlay
+     * with the number of QR codes and their short-URL last segment, and hands the
+     * payload to Go so the app can use it without re-decoding a photo.
+     */
+    private void handleCameraScanned(String payload) {
+        if (payload == null) {
+            return;
+        }
+        String text = payload.trim();
+        if (text.isEmpty() || cameraScanPayloads.containsKey(text)) {
+            return;
+        }
+        if (!cameraScanEnabled) {
+            return;
+        }
+        cameraScanPayloads.put(text, shortUrlLastSegment(text));
+        updateCameraScanOverlay();
+        cameraScanned(text);
+    }
+
+    private void updateCameraScanOverlay() {
+        if (cameraScanStatus == null) {
+            return;
+        }
+        if (cameraScanPayloads.isEmpty()) {
+            cameraScanStatus.setText("Scanning QR...");
+            return;
+        }
+        StringBuilder text = new StringBuilder();
+        int count = cameraScanPayloads.size();
+        text.append(count).append(count == 1 ? " QR detected" : " QRs detected");
+        int shown = 0;
+        for (String segment : cameraScanPayloads.values()) {
+            if (shown == 4) {
+                text.append(" ...");
+                break;
+            }
+            text.append(shown == 0 ? "\n" : ", ").append(segment);
+            shown++;
+        }
+        cameraScanStatus.setText(text.toString());
+    }
+
+    /** Returns the "<id>" of a shortened URL path (…/s/<id>) or a trimmed fallback label. */
+    private static String shortUrlLastSegment(String text) {
+        String trimmed = text == null ? "" : text.trim();
+        if (trimmed.isEmpty()) {
+            return "";
+        }
+        try {
+            String candidate = trimmed.contains("://") ? trimmed : "https://" + trimmed;
+            Uri uri = Uri.parse(candidate);
+            String path = uri.getPath();
+            if (path != null) {
+                String[] parts = path.split("/");
+                for (int i = 0; i + 1 < parts.length; i++) {
+                    if ("s".equals(parts[i]) && !parts[i + 1].isEmpty()) {
+                        return parts[i + 1];
+                    }
+                }
+                for (int i = parts.length - 1; i >= 0; i--) {
+                    if (!parts[i].isEmpty()) {
+                        return parts[i];
+                    }
+                }
+            }
+        } catch (Exception e) {
+            // fall through to the trimmed label
+        }
+        return trimmed.length() > 24 ? trimmed.substring(0, 24) + "\u2026" : trimmed;
     }
 
     private GradientDrawable ovalDrawable(int color) {

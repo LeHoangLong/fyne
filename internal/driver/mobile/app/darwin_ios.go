@@ -336,6 +336,10 @@ func driverStartCamera(callback func(string)) {
 	log.Println("Camera is not implemented on iOS")
 }
 
+func driverStartCameraScanner(onPhoto func(string), onScan func(string)) {
+	log.Println("Camera is not implemented on iOS")
+}
+
 func driverStopCamera() {
 }
 

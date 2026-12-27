@@ -13,6 +13,7 @@ import (
 	fynecanvas "fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/driver/mobile"
 	"fyne.io/fyne/v2/internal"
+	"fyne.io/fyne/v2/internal/async"
 	"fyne.io/fyne/v2/internal/animation"
 	intapp "fyne.io/fyne/v2/internal/app"
 	"fyne.io/fyne/v2/internal/build"
@@ -63,6 +64,7 @@ type driver struct {
 	onConfigChanged func(*Configuration)
 	painting        bool
 	running         atomic.Bool
+	queuedFuncs     *async.UnboundedFuncChan
 }
 
 // Declare conformity with Driver
@@ -71,6 +73,24 @@ var _ ConfiguredDriver = (*driver)(nil)
 
 func init() {
 	runtime.LockOSThread()
+}
+
+// DoFromGoroutine queues fn onto the main Fyne loop; see fyne.Do.
+func (d *driver) DoFromGoroutine(fn func(), wait bool) {
+	if d.queuedFuncs == nil {
+		fn()
+		return
+	}
+	if wait {
+		done := make(chan struct{})
+		d.queuedFuncs.In() <- func() {
+			fn()
+			close(done)
+		}
+		<-done
+		return
+	}
+	d.queuedFuncs.In() <- fn
 }
 
 func (d *driver) CreateWindow(title string) fyne.Window {
@@ -150,10 +170,17 @@ func (d *driver) Run() {
 
 	app.Main(func(a app.App) {
 		d.app = a
+		d.queuedFuncs = async.NewUnboundedFuncChan()
 		settingsChange := make(chan fyne.Settings)
 		fyne.CurrentApp().Settings().AddChangeListener(settingsChange)
 		draw := time.NewTicker(time.Second / 60)
 		defer func() {
+			go func() {
+				d.queuedFuncs.Close()
+			}()
+			for fn := range d.queuedFuncs.Out() {
+				fn()
+			}
 			l := fyne.CurrentApp().Lifecycle().(*intapp.Lifecycle)
 			l.WaitForEvents()
 			l.DestroyEventQueue()
@@ -161,6 +188,8 @@ func (d *driver) Run() {
 
 		for {
 			select {
+			case fn := <-d.queuedFuncs.Out():
+				fn()
 			case <-draw.C:
 				d.sendPaintEvent()
 			case set := <-settingsChange:

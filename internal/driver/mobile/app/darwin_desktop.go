@@ -244,6 +244,10 @@ func driverShowFileSavePicker(func(string, func()), *FileFilter, string) {
 func driverStartCamera(func(string)) {
 }
 
+// driverStartCameraScanner does nothing on desktop
+func driverStartCameraScanner(func(string), func(string)) {
+}
+
 func driverStopCamera() {
 }
 

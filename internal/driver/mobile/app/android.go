@@ -48,6 +48,7 @@ void hideKeyboard(JNIEnv* env);
 void showFileOpen(JNIEnv* env, char* mimes);
 void showFileSave(JNIEnv* env, char* mimes, char* filename);
 void openCamera(JNIEnv* env);
+void openCameraScanner(JNIEnv* env);
 void closeCamera(JNIEnv* env);
 void takePicture(JNIEnv* env);
 void finish(JNIEnv* env, jobject ctx);
@@ -56,6 +57,7 @@ void stopMicrophone(JNIEnv* env);
 
 void Java_org_golang_app_GoNativeActivity_filePickerReturned(JNIEnv *env, jclass clazz, jstring str);
 void Java_org_golang_app_GoNativeActivity_cameraReturned(JNIEnv *env, jclass clazz, jstring str);
+void Java_org_golang_app_GoNativeActivity_cameraScanned(JNIEnv *env, jclass clazz, jstring str);
 */
 import "C"
 import (
@@ -382,6 +384,7 @@ func filePickerReturned(str *C.char) {
 }
 
 var cameraCallback func(string)
+var cameraScanCallback func(string)
 
 //export cameraReturned
 func cameraReturned(str *C.char) {
@@ -391,6 +394,17 @@ func cameraReturned(str *C.char) {
 	}
 
 	cameraCallback(C.GoString(str))
+}
+
+//export cameraScanned
+func cameraScanned(str *C.char) {
+	payload := C.GoString(str)
+	log.Printf("app: cameraScanned payload=%q callbackRegistered=%v", payload, cameraScanCallback != nil)
+	if cameraScanCallback == nil {
+		return
+	}
+
+	cameraScanCallback(payload)
 }
 
 //export insetsChanged
@@ -470,6 +484,7 @@ func driverShowFileSavePicker(callback func(string, func()), filter *FileFilter,
 
 func driverStartCamera(callback func(string)) {
 	cameraCallback = callback
+	cameraScanCallback = nil
 
 	log.Println("app: driverStartCamera called")
 	err := mobileinit.RunOnJVM(func(vm, jniEnv, ctx uintptr) error {
@@ -483,8 +498,25 @@ func driverStartCamera(callback func(string)) {
 	log.Println("app: driverStartCamera returned")
 }
 
+func driverStartCameraScanner(onPhoto func(string), onScan func(string)) {
+	cameraCallback = onPhoto
+	cameraScanCallback = onScan
+
+	log.Println("app: driverStartCameraScanner called")
+	err := mobileinit.RunOnJVM(func(vm, jniEnv, ctx uintptr) error {
+		env := (*C.JNIEnv)(unsafe.Pointer(jniEnv)) // not a Go heap pointer
+		C.openCameraScanner(env)
+		return nil
+	})
+	if err != nil {
+		log.Fatalf("app: %v", err)
+	}
+	log.Println("app: driverStartCameraScanner returned")
+}
+
 func driverStopCamera() {
 	cameraCallback = nil
+	cameraScanCallback = nil
 
 	log.Println("app: driverStopCamera called")
 	err := mobileinit.RunOnJVM(func(vm, jniEnv, ctx uintptr) error {

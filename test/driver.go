@@ -147,3 +147,8 @@ func (d *driver) DoubleTapDelay() time.Duration {
 func (d *driver) SetDisableScreenBlanking(_ bool) {
 	// no-op for test
 }
+
+// DoFromGoroutine runs the function immediately; the test driver has no separate render loop.
+func (d *driver) DoFromGoroutine(f func(), _ bool) {
+	f()
+}

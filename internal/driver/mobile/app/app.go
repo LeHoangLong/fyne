@@ -177,6 +177,10 @@ func (a *app) StartCamera(callback func(string)) {
 	driverStartCamera(callback)
 }
 
+func (a *app) StartCameraScanner(onPhoto func(string), onScan func(string)) {
+	driverStartCameraScanner(onPhoto, onScan)
+}
+
 func (a *app) StopCamera() {
 	driverStopCamera()
 }

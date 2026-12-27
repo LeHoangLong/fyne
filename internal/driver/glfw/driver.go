@@ -35,6 +35,11 @@ var _ fyne.Driver = (*gLDriver)(nil)
 // A workaround on Apple M1/M2, just use 1 thread until fixed upstream.
 const drawOnMainThread bool = runtime.GOOS == "darwin" && runtime.GOARCH == "arm64"
 
+// DoFromGoroutine queues f onto the main thread; see fyne.Do.
+func (d *gLDriver) DoFromGoroutine(f func(), wait bool) {
+	runOnMainWithWait(f, wait)
+}
+
 type gLDriver struct {
 	windowLock   sync.RWMutex
 	windows      []fyne.Window

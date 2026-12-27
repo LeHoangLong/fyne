@@ -26,6 +26,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"golang.org/x/sys/execabs"
 )
@@ -65,6 +66,10 @@ func gendex() error {
 	if len(javaFiles) == 0 {
 		return errors.New("could not find internal/driver/mobile/app/*.java files")
 	}
+	libJars, err := filepath.Glob("../../../../internal/driver/mobile/app/libs/*.jar")
+	if err != nil {
+		return err
+	}
 	platform, err := findLast(androidHome + "/platforms")
 	if err != nil {
 		return err
@@ -76,6 +81,9 @@ func gendex() error {
 		"-bootclasspath", platform+"/android.jar",
 		"-d", tmpdir+"/work",
 	)
+	if len(libJars) > 0 {
+		cmd.Args = append(cmd.Args, "-cp", strings.Join(libJars, string(os.PathListSeparator)))
+	}
 	cmd.Args = append(cmd.Args, javaFiles...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		fmt.Println(cmd.Args)
@@ -88,12 +96,9 @@ func gendex() error {
 	}
 
 	if _, err := os.Stat(buildTools + "/dx"); err == nil {
-		cmd = execabs.Command(
-			buildTools+"/dx",
-			"--dex",
-			"--output="+tmpdir+"/classes.dex",
-			tmpdir+"/work",
-		)
+		args := []string{"--dex", "--output=" + tmpdir + "/classes.dex", tmpdir + "/work"}
+		args = append(args, libJars...)
+		cmd = execabs.Command(buildTools+"/dx", args...)
 	} else if _, err := os.Stat(buildTools + "/d8"); err == nil {
 		files, err := os.ReadDir(tmpdir + "/work/org/golang/app")
 		if err != nil {
@@ -109,6 +114,7 @@ func gendex() error {
 			tmpdir,
 		}
 		args = append(args, inputFiles...)
+		args = append(args, libJars...)
 
 		cmd = execabs.Command(
 			buildTools+"/d8",

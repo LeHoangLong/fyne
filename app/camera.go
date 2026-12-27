@@ -18,6 +18,15 @@ func StartCamera(callback func(string)) {
 	mobile.StartCamera(callback)
 }
 
+// StartCameraScanner opens a persistent in-app camera session like StartCamera,
+// but also decodes QR codes from the live preview. onPhoto is called for every
+// shutter capture (same as StartCamera); onScan is called once for every newly
+// detected QR payload during the preview. Live scanning is only available on
+// Android; on other platforms StartCameraScanner behaves like StartCamera.
+func StartCameraScanner(onPhoto func(string), onScan func(string)) {
+	mobile.StartCameraScanner(onPhoto, onScan)
+}
+
 // StopCamera closes the persistent camera session and releases the device camera.
 func StopCamera() {
 	mobile.StopCamera()

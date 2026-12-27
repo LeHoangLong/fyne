@@ -54,6 +54,7 @@ static jmethodID hide_keyboard_method;
 static jmethodID show_file_open_method;
 static jmethodID show_file_save_method;
 static jmethodID open_camera_method;
+static jmethodID open_camera_scanner_method;
 static jmethodID close_camera_method;
 static jmethodID take_picture_method;
 static jmethodID finish_method;
@@ -102,6 +103,7 @@ void ANativeActivity_onCreate(ANativeActivity *activity, void* savedState, size_
 		show_file_open_method = find_static_method(env, current_class, "showFileOpen", "(Ljava/lang/String;)V");
 		show_file_save_method = find_static_method(env, current_class, "showFileSave", "(Ljava/lang/String;Ljava/lang/String;)V");
 		open_camera_method = find_static_method(env, current_class, "openCamera", "()V");
+		open_camera_scanner_method = find_static_method(env, current_class, "openCameraScanner", "()V");
 		close_camera_method = find_static_method(env, current_class, "closeCamera", "()V");
 		take_picture_method = find_static_method(env, current_class, "takePicture", "()V");
 		start_microphone_method = find_static_method(env, current_class, "startMicrophone", "()V");
@@ -321,6 +323,21 @@ void openCamera(JNIEnv* env) {
 	LOG_INFO("openCamera: done");
 }
 
+void openCameraScanner(JNIEnv* env) {
+	LOG_INFO("openCameraScanner: entry, method=%p", (void*)open_camera_scanner_method);
+	(*env)->CallStaticVoidMethod(
+		env,
+		current_class,
+		open_camera_scanner_method
+	);
+	if ((*env)->ExceptionCheck(env)) {
+		LOG_INFO("openCameraScanner: Java exception after call");
+		(*env)->ExceptionDescribe(env);
+		(*env)->ExceptionClear(env);
+	}
+	LOG_INFO("openCameraScanner: done");
+}
+
 void closeCamera(JNIEnv* env) {
 	LOG_INFO("closeCamera: entry, method=%p", (void*)close_camera_method);
 	(*env)->CallStaticVoidMethod(
@@ -347,6 +364,11 @@ void Java_org_golang_app_GoNativeActivity_filePickerReturned(JNIEnv *env, jclass
 void Java_org_golang_app_GoNativeActivity_cameraReturned(JNIEnv *env, jclass clazz, jstring str) {
     const char* cstr = (*env)->GetStringUTFChars(env, str, JNI_FALSE);
 	cameraReturned((char*)cstr);
+}
+
+void Java_org_golang_app_GoNativeActivity_cameraScanned(JNIEnv *env, jclass clazz, jstring str) {
+    const char* cstr = (*env)->GetStringUTFChars(env, str, JNI_FALSE);
+	cameraScanned((char*)cstr);
 }
 
 void Java_org_golang_app_GoNativeActivity_insetsChanged(JNIEnv *env, jclass clazz, int top, int bottom, int left, int right) {
